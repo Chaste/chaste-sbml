@@ -27,5 +27,5 @@ mkdir -p "${output_dir}" "${build_dir}"
 export CHASTE_TEST_OUTPUT="${output_dir}"
 
 cd "${build_dir}"
-nice -n 9 cmake -DChaste_UPDATE_PROVENANCE=OFF "${chaste_dir}"
+nice -n 9 cmake "${chaste_dir}"
 
