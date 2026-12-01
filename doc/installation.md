@@ -9,12 +9,13 @@ environment and put the command on your `PATH`, without touching other Python
 packages:
 
 ```bash
-pipx install git+https://github.com/Chaste/chaste-sbml@0.0.1
+pipx install chaste-sbml
 ```
 
 :::{note}
-Replace `@0.0.1` with `@x.y.z` to install a specific released version, or omit
-it to install the latest development version.
+Use `chaste-sbml==x.y.z` to install a specific released version. To install the
+latest development version from GitHub instead, use
+`pipx install git+https://github.com/Chaste/chaste-sbml`.
 :::
 
 Verify the installation:
@@ -35,12 +36,13 @@ source .venv/bin/activate
 Install the package:
 
 ```bash
-python3 -m pip install git+https://github.com/Chaste/chaste-sbml@0.0.1
+python3 -m pip install chaste-sbml
 ```
 
 :::{note}
-Replace `@0.0.1` with `@x.y.z` to install a specific released version, or omit
-it to install the latest development version.
+Use `chaste-sbml==x.y.z` to install a specific released version. To install the
+latest development version from GitHub instead, use
+`python3 -m pip install git+https://github.com/Chaste/chaste-sbml`.
 :::
 
 Verify the installation:

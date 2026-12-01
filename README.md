@@ -19,7 +19,7 @@ The sections below are a quick reference; see the documentation site for the det
 ### Install with `pipx` (recommended)
 
 ```sh
-pipx install git+https://github.com/Chaste/chaste-sbml@develop
+pipx install chaste-sbml
 ```
 
 ### Install with `pip`
@@ -34,7 +34,7 @@ source .venv/bin/activate
 Install the package
 
 ```sh
-python3 -m pip install git+https://github.com/Chaste/chaste-sbml@develop
+python3 -m pip install chaste-sbml
 ```
 
 ## Development

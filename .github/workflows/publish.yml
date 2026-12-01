@@ -1,0 +1,143 @@
+name: publish
+
+# Build chaste-sbml and upload it to TestPyPI or PyPI. Runs only by hand.
+#
+# Uploads use PyPI Trusted Publishing (OIDC), so the repo holds no API tokens.
+# Each index needs a trusted publisher for this repo, this workflow file
+# (publish.yml) and the matching GitHub environment (`testpypi` / `pypi`).
+#
+# A version can never be re-uploaded to an index, even after deletion, so
+# always publish to TestPyPI and check it before publishing to PyPI.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Package index to upload to"
+        type: choice
+        options: [testpypi, pypi]
+        default: testpypi
+      ref:
+        description: "Tag (e.g. 0.0.1) or commit to build; empty builds the selected branch"
+        type: string
+        default: ""
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          # setuptools-scm derives the version from tags, so fetch full history.
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist and wheel
+        env:
+          # Drop setuptools-scm's local "+g<hash>" suffix, which no index accepts,
+          # so an untagged commit builds as X.Y.Z.devN for a TestPyPI dry run.
+          SETUPTOOLS_SCM_OVERRIDES_FOR_CHASTE_SBML: '{local_scheme = "no-local-version"}'
+        run: |
+          python3 -m pip install --upgrade pip build twine
+          python3 -m build
+          ls -l dist/
+
+      - name: Check distribution metadata
+        run: python3 -m twine check --strict dist/*
+
+      - name: Check version
+        id: version
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          wheel=$(ls dist/*.whl)
+          version=$(basename "$wheel" | cut -d- -f2)
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Built chaste-sbml **${version}** for **${TARGET}**" >> "$GITHUB_STEP_SUMMARY"
+          # Indexes reject local versions (+...), and a dev version means the ref
+          # is not exactly a release tag: fine for TestPyPI, never for PyPI.
+          if [[ "$version" == *+* ]]; then
+            echo "::error::Local version ${version} cannot be uploaded to a package index."
+            exit 1
+          fi
+          if [[ "$TARGET" == "pypi" && "$version" == *dev* ]]; then
+            echo "::error::Refusing to publish dev version ${version} to PyPI; build a release tag."
+            exit 1
+          fi
+
+      - name: Smoke test the wheel
+        # Install into a fresh venv and run from outside the checkout, so the
+        # source tree cannot stand in for files missing from the wheel.
+        run: |
+          repo="$(pwd)"
+          work="$(mktemp -d)"
+          python3 -m venv "$work/venv"
+          "$work/venv/bin/pip" install "$repo"/dist/*.whl
+          cd "$work"
+          "$work/venv/bin/chaste-sbml" --version
+
+          # The CLI does not create output directories itself.
+          mkdir -p base gen
+
+          # Base classes shipped as package data.
+          "$work/venv/bin/chaste-sbml" --copy-base-classes --output-dir base
+          test -f base/AbstractSbmlOdeSystem.hpp
+
+          # Generation exercises the templates and the bundled .clang-format
+          # style; output must match the committed reference byte for byte.
+          ref="$repo/chaste_sbml/SbmlRefModels/src/reference/Goldbeter1991"
+          "$work/venv/bin/chaste-sbml" "$ref/Goldbeter1991.xml" --model-type srn --output-dir gen
+          for f in Goldbeter1991SbmlOdeSystem.hpp Goldbeter1991SbmlOdeSystem.cpp \
+                   Goldbeter1991SbmlSrnModel.hpp Goldbeter1991SbmlSrnModel.cpp; do
+            diff -u "$ref/$f" "gen/$f" || { echo "::error::gen/$f differs from reference"; exit 1; }
+          done
+          ls -l base gen
+
+      - name: Upload distributions
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.target }}
+      url: ${{ inputs.target == 'pypi' && 'https://pypi.org/p/chaste-sbml' || 'https://test.pypi.org/p/chaste-sbml' }}
+    permissions:
+      # Required for Trusted Publishing (OIDC token exchange with the index).
+      id-token: write
+
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish to TestPyPI
+        if: inputs.target == 'testpypi'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+      - name: Publish to PyPI
+        if: inputs.target == 'pypi'
+        uses: pypa/gh-action-pypi-publish@release/v1
