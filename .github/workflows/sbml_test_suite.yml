@@ -138,21 +138,26 @@ jobs:
           repo="deb [signed-by=/usr/share/keyrings/chaste.asc] https://chaste.github.io/ubuntu ${codename}/"
           echo "${repo}" | sudo tee /etc/apt/sources.list.d/chaste.list
           sudo apt-get update
-          sudo apt-get install -y chaste-dependencies
+          sudo apt-get install -y chaste-dependencies cmake
 
       - name: Setup Chaste paths
         run: |
           mkdir -p Chaste/build
           ln -s $(pwd)/${PROJ_ROOT} $(pwd)/Chaste/projects/SbmlRefModels
 
+      # Use the distro CMake installed alongside chaste-dependencies (as Chaste's own CI
+      # does), not the newer one preinstalled on the runner in /usr/local/bin: CMake 4.5
+      # fails to generate Chaste's per-config global/src/$<CONFIG>/Version.cpp
+      # ("Cannot find source file"), while the distro CMake works.
       - name: Configure Chaste
         run: |
-          cmake -DCMAKE_BUILD_TYPE=Release -DChaste_ERROR_ON_WARNING=OFF -DChaste_COVERAGE=OFF ..
+          /usr/bin/cmake --version
+          /usr/bin/cmake -DCMAKE_BUILD_TYPE=Release -DChaste_ERROR_ON_WARNING=OFF -DChaste_COVERAGE=OFF ..
         working-directory: Chaste/build
 
       - name: Build SbmlRefModels
         run: |
-          cmake --build . --target project_SbmlRefModels --parallel $(nproc)
+          /usr/bin/cmake --build . --target project_SbmlRefModels --parallel $(nproc)
         working-directory: Chaste/build
 
       - name: Select relevant semantic tests from status CSV
@@ -174,5 +179,5 @@ jobs:
       - name: Run Semantic Tests
         if: steps.select_tests.outputs.selected_count != '0'
         run: |
-          ctest -j $(nproc) -R "${{ steps.select_tests.outputs.test_regex }}" --output-on-failure
+          /usr/bin/ctest -j $(nproc) -R "${{ steps.select_tests.outputs.test_regex }}" --output-on-failure
         working-directory: Chaste/build
