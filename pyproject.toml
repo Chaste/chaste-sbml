@@ -62,12 +62,24 @@ chaste-sbml = "chaste_sbml.__main__:main"
 source = "https://github.com/Chaste/chaste-sbml"
 documentation = "https://chaste.github.io/chaste-sbml/"
 issues = "https://github.com/Chaste/chaste-sbml/issues"
+changelog = "https://github.com/Chaste/chaste-sbml/blob/develop/CHANGELOG.md"
+
+[tool.setuptools]
+# The wheel ships one package plus only the runtime data listed below.
+# Without `packages`, auto-discovery would turn every subdirectory (tests/,
+# templates/, SbmlRefModels/...) into a namespace package of its own. Without
+# `include-package-data = false`, setuptools-scm would add every git-tracked
+# file (pytest suite, reference models, SBML Test Suite harness) to the wheel.
+# The sdist still contains the full tree.
+packages = ["chaste_sbml"]
+include-package-data = false
 
 [tool.setuptools.package-data]
-# Ship the C++ base classes so `chaste-sbml --copy-base-classes` can copy them
-# out of an installed package (setuptools-scm also tracks these, but declaring
-# them explicitly keeps them in the wheel regardless of the VCS file finder.)
+# Runtime data: the Jinja templates, the clang-format style applied to generated
+# code, and the C++ base classes that `chaste-sbml --copy-base-classes` copies.
 chaste_sbml = [
+    ".clang-format",
+    "templates/*/*",
     "SbmlRefModels/src/*.hpp",
     "SbmlRefModels/src/*.cpp",
     "SbmlRefModels/src/fortests/*.hpp",
